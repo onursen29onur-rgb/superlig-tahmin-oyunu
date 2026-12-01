@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="style.css">
 
   <style>
-    
+
     /* =========================================
        PIN ALANI
     ========================================= */
@@ -26,13 +26,10 @@
       width: 100%;
       padding: 12px 14px;
       margin: 6px 0 16px;
-
       border-radius: 12px;
       border: 1px solid var(--line);
-
       background: var(--panel2);
       color: var(--text);
-
       font-size: 18px;
       letter-spacing: .5em;
       text-align: center;
@@ -87,14 +84,10 @@
     .simulation-safety-note {
       margin: 0 0 16px;
       padding: 12px 14px;
-
       border: 1px solid rgba(37, 194, 129, .28);
       border-radius: 12px;
-
       background: rgba(37, 194, 129, .08);
-
       color: var(--muted);
-
       font-size: 12px;
       line-height: 1.6;
     }
@@ -103,7 +96,63 @@
       color: var(--green, #25c281);
     }
 
+    /* =========================================
+       İSTATİSTİKLER
+    ========================================= */
+
+    .statistics-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0 24px;
+    }
+
+    .statistics-kpis .card {
+      padding: 18px;
+      min-width: 0;
+    }
+
+    .statistics-kpis h2 {
+      margin: 10px 0 0;
+      font-size: clamp(22px, 3vw, 32px);
+    }
+
+    .statistics-table-wrap {
+      overflow-x: auto;
+    }
+
+    .statistics-table-wrap table {
+      min-width: 780px;
+    }
+
+    .statistics-records {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .statistics-records .card {
+      padding: 18px;
+    }
+
+    .statistics-records strong {
+      display: block;
+      margin-top: 10px;
+      font-size: 18px;
+    }
+
+    .statistics-placeholder {
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    /* =========================================
+       MOBİL UYUM
+    ========================================= */
+
     @media (max-width: 650px) {
+
       .galatasaray-banner {
         min-height: 78px;
         padding: 9px 12px;
@@ -116,7 +165,17 @@
       .simulation-filter {
         grid-template-columns: 1fr;
       }
+
+      .statistics-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .statistics-records {
+        grid-template-columns: 1fr;
+      }
+
     }
+
   </style>
 
   <script
@@ -125,28 +184,28 @@
   </script>
 
   <script defer src="app.js"></script>
+
 </head>
 
 <body>
 
-  <!-- =====================================
-       GALATASARAY ÜST BANDI
-       LOGO KALDIRILDI
-  ====================================== -->
-
-
   <div class="app-shell">
 
-    <!-- ÜST MENÜ -->
+    <!-- =====================================
+         ÜST MENÜ
+    ====================================== -->
+
     <header class="topbar">
 
       <div class="brand">
+
         <span class="ball">⚽</span>
 
         <div>
           <strong>Süper Lig Tahmin</strong>
           <small>2026/27 Sezonu</small>
         </div>
+
       </div>
 
       <div class="top-actions">
@@ -171,7 +230,10 @@
 
     <main class="container">
 
-      <!-- OYUNCU GİRİŞİ -->
+      <!-- =====================================
+           OYUNCU GİRİŞİ
+      ====================================== -->
+
       <section
         id="loginCard"
         class="card login-card">
@@ -226,7 +288,10 @@
 
       </section>
 
-      <!-- OYUN ALANI -->
+      <!-- =====================================
+           OYUN ALANI
+      ====================================== -->
+
       <section
         id="gameArea"
         class="hidden">
@@ -261,7 +326,10 @@
 
         </div>
 
-        <!-- ANA SEKME MENÜSÜ -->
+        <!-- =====================================
+             ANA SEKME MENÜSÜ
+        ====================================== -->
+
         <nav
           class="tabs"
           aria-label="Uygulama bölümleri">
@@ -285,6 +353,13 @@
             data-tab="leaderboard"
             type="button">
             🏆 Genel Klasman
+          </button>
+
+          <button
+            class="tab"
+            data-tab="statistics"
+            type="button">
+            📊 İstatistikler
           </button>
 
           <button
@@ -317,7 +392,10 @@
 
         </nav>
 
-        <!-- TAHMİNLER -->
+        <!-- =====================================
+             TAHMİNLER
+        ====================================== -->
+
         <section
           id="predictionsPanel"
           class="tab-panel">
@@ -325,6 +403,7 @@
           <div class="section-head">
 
             <div>
+
               <h2 id="matchesTitle">
                 Haftanın Maçları
               </h2>
@@ -332,6 +411,7 @@
               <p>
                 Skorlarını tek tek veya toplu olarak kaydet.
               </p>
+
             </div>
 
             <button
@@ -350,7 +430,10 @@
 
         </section>
 
-        <!-- FİKSTÜR -->
+        <!-- =====================================
+             FİKSTÜR
+        ====================================== -->
+
         <section
           id="fixturePanel"
           class="tab-panel hidden">
@@ -358,6 +441,7 @@
           <div class="section-head">
 
             <div>
+
               <h2>📅 Fikstür</h2>
 
               <p>
@@ -365,6 +449,7 @@
                 programını veya sonuçlarını görüntüle.
                 Bu ekran tahmin kilidinden etkilenmez.
               </p>
+
             </div>
 
           </div>
@@ -386,7 +471,10 @@
 
         </section>
 
-        <!-- GENEL KLASMAN -->
+        <!-- =====================================
+             GENEL KLASMAN
+        ====================================== -->
+
         <section
           id="leaderboardPanel"
           class="tab-panel hidden">
@@ -394,12 +482,14 @@
           <div class="section-head">
 
             <div>
+
               <h2>🏆 Genel Klasman</h2>
 
               <p>
                 Sezon başlangıcından itibaren
                 kazanılan toplam puanlar.
               </p>
+
             </div>
 
             <button
@@ -421,12 +511,14 @@
             <table>
 
               <thead>
+
                 <tr>
                   <th>#</th>
                   <th>Oyuncu</th>
                   <th>Puan</th>
                   <th>Lidere Fark</th>
                 </tr>
+
               </thead>
 
               <tbody id="leaderBody"></tbody>
@@ -437,7 +529,315 @@
 
         </section>
 
-        <!-- DÖNEMLER -->
+        <!-- =====================================
+             İSTATİSTİKLER - YENİ
+        ====================================== -->
+
+        <section
+          id="statisticsPanel"
+          class="tab-panel hidden">
+
+          <div class="section-head">
+
+            <div>
+
+              <h2>📊 Oyuncu İstatistikleri</h2>
+
+              <p>
+                Tüm oyuncuların tahmin performansı,
+                sezon rekorları ve karşılaştırmaları.
+              </p>
+
+            </div>
+
+            <button
+              id="refreshStatisticsBtn"
+              class="btn ghost"
+              type="button">
+              Yenile
+            </button>
+
+          </div>
+
+          <!-- FİLTRELER -->
+
+          <div class="card simulation-filter">
+
+            <div class="simulation-field">
+
+              <label for="statisticsWeekSelect">
+                Dönem / Hafta
+              </label>
+
+              <select id="statisticsWeekSelect">
+
+                <option value="all">
+                  Tüm Sezon
+                </option>
+
+              </select>
+
+            </div>
+
+            <div class="simulation-field">
+
+              <label for="statisticsSortSelect">
+                Sıralama
+              </label>
+
+              <select id="statisticsSortSelect">
+
+                <option value="points">
+                  Toplam Puan
+                </option>
+
+                <option value="accuracy">
+                  Başarı Oranı
+                </option>
+
+                <option value="exact">
+                  Tam Skor
+                </option>
+
+                <option value="outcome">
+                  Doğru Taraf
+                </option>
+
+                <option value="streak">
+                  En Uzun Seri
+                </option>
+
+              </select>
+
+            </div>
+
+          </div>
+
+          <!-- GENEL İSTATİSTİK KARTLARI -->
+
+          <div
+            id="statisticsSummary"
+            class="statistics-kpis">
+
+            <div class="card">
+
+              <span class="eyebrow">
+                OYUNCU SAYISI
+              </span>
+
+              <h2 id="statsPlayerCount">-</h2>
+
+            </div>
+
+            <div class="card">
+
+              <span class="eyebrow">
+                TAMAMLANAN MAÇ
+              </span>
+
+              <h2 id="statsMatchCount">-</h2>
+
+            </div>
+
+            <div class="card">
+
+              <span class="eyebrow">
+                TOPLAM TAHMİN
+              </span>
+
+              <h2 id="statsPredictionCount">-</h2>
+
+            </div>
+
+            <div class="card">
+
+              <span class="eyebrow">
+                ORTALAMA BAŞARI
+              </span>
+
+              <h2 id="statsAverageAccuracy">-</h2>
+
+            </div>
+
+          </div>
+
+          <!-- OYUNCU PERFORMANSLARI -->
+
+          <div class="section-head">
+
+            <div>
+
+              <h2>🏆 Oyuncu Performansları</h2>
+
+              <p>
+                Yalnızca tamamlanan maçlara ait
+                tahminler değerlendirilir.
+              </p>
+
+            </div>
+
+          </div>
+
+          <div
+            class="card table-card statistics-table-wrap">
+
+            <table>
+
+              <thead>
+
+                <tr>
+                  <th>#</th>
+                  <th>Oyuncu</th>
+                  <th>Tahmin</th>
+                  <th>🎯 Tam Skor</th>
+                  <th>✅ Doğru Taraf</th>
+                  <th>⚽ Alt/Üst</th>
+                  <th>Başarı %</th>
+                  <th>🔥 Seri</th>
+                  <th>🏆 Puan</th>
+                </tr>
+
+              </thead>
+
+              <tbody id="statisticsBody">
+
+                <tr>
+
+                  <td colspan="9">
+                    İstatistikler henüz yüklenmedi.
+                  </td>
+
+                </tr>
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+          <!-- SEZON REKORLARI -->
+
+          <div class="section-head">
+
+            <div>
+
+              <h2>🔥 Sezon Rekorları</h2>
+
+              <p>
+                En yüksek başarılar ve
+                dikkat çeken performanslar.
+              </p>
+
+            </div>
+
+          </div>
+
+          <div
+            id="statisticsRecords"
+            class="statistics-records">
+
+            <div class="card statistics-placeholder">
+              Rekorlar yüklenmedi.
+            </div>
+
+          </div>
+
+          <!-- HAFTALIK PERFORMANS -->
+
+          <div class="section-head">
+
+            <div>
+
+              <h2>📈 Haftalık Performans</h2>
+
+              <p>
+                Oyuncuların haftalara göre
+                kazandığı puanlar.
+              </p>
+
+            </div>
+
+          </div>
+
+          <div class="card">
+
+            <div
+              id="statisticsChart"
+              class="statistics-placeholder">
+
+              Grafik henüz yüklenmedi.
+
+            </div>
+
+          </div>
+
+          <!-- OYUNCU KARŞILAŞTIRMASI -->
+
+          <div class="section-head">
+
+            <div>
+
+              <h2>⚔️ Oyuncu Karşılaştırması</h2>
+
+              <p>
+                İki oyuncunun istatistiklerini
+                yan yana incele.
+              </p>
+
+            </div>
+
+          </div>
+
+          <div class="card simulation-filter">
+
+            <div class="simulation-field">
+
+              <label for="comparePlayer1">
+                Birinci Oyuncu
+              </label>
+
+              <select id="comparePlayer1">
+
+                <option value="">
+                  Oyuncu seç...
+                </option>
+
+              </select>
+
+            </div>
+
+            <div class="simulation-field">
+
+              <label for="comparePlayer2">
+                İkinci Oyuncu
+              </label>
+
+              <select id="comparePlayer2">
+
+                <option value="">
+                  Oyuncu seç...
+                </option>
+
+              </select>
+
+            </div>
+
+          </div>
+
+          <div
+            id="statisticsComparison"
+            class="card statistics-placeholder">
+
+            Karşılaştırmak için iki oyuncu seçiniz.
+
+          </div>
+
+        </section>
+
+        <!-- =====================================
+             DÖNEMLER
+        ====================================== -->
+
         <section
           id="periodsPanel"
           class="tab-panel hidden">
@@ -468,12 +868,14 @@
             <table>
 
               <thead>
+
                 <tr>
                   <th>#</th>
                   <th>Oyuncu</th>
                   <th>Dönem Puanı</th>
                   <th>Lidere Fark</th>
                 </tr>
+
               </thead>
 
               <tbody id="periodBody"></tbody>
@@ -485,12 +887,14 @@
           <div class="section-head">
 
             <div>
+
               <h2>🥇 Dönem Kürsüleri</h2>
 
               <p>
                 Her dört haftalık dönemin
                 ilk üç oyuncusu.
               </p>
+
             </div>
 
           </div>
@@ -502,7 +906,10 @@
 
         </section>
 
-        <!-- MADALYALAR -->
+        <!-- =====================================
+             MADALYALAR
+        ====================================== -->
+
         <section
           id="medalsPanel"
           class="tab-panel hidden">
@@ -510,12 +917,14 @@
           <div class="section-head">
 
             <div>
+
               <h2>🏅 Madalya Tablosu</h2>
 
               <p>
                 Yalnızca tamamlanan dönemlerin
                 ilk üç dereceleri sayılır.
               </p>
+
             </div>
 
           </div>
@@ -525,6 +934,7 @@
             <table>
 
               <thead>
+
                 <tr>
                   <th>#</th>
                   <th>Oyuncu</th>
@@ -533,6 +943,7 @@
                   <th>🥉</th>
                   <th>Toplam</th>
                 </tr>
+
               </thead>
 
               <tbody id="medalBody"></tbody>
@@ -543,7 +954,10 @@
 
         </section>
 
-        <!-- MAÇ PUANLARI -->
+        <!-- =====================================
+             MAÇ PUANLARI
+        ====================================== -->
+
         <section
           id="matchPointsPanel"
           class="tab-panel hidden">
@@ -551,6 +965,7 @@
           <div class="section-head">
 
             <div>
+
               <h2>🎯 Maç Puanları</h2>
 
               <p>
@@ -558,6 +973,7 @@
                 tahminlerini, puan kırılımlarını
                 ve maç performanslarını görüntüle.
               </p>
+
             </div>
 
             <button
@@ -617,10 +1033,14 @@
               <tbody id="matchPointsBody">
 
                 <tr>
+
                   <td colspan="7">
+
                     Puan detaylarını görmek için
                     canlı veya tamamlanan bir maç seçiniz.
+
                   </td>
+
                 </tr>
 
               </tbody>
@@ -631,7 +1051,10 @@
 
         </section>
 
-        <!-- SİMÜLASYON -->
+        <!-- =====================================
+             SİMÜLASYON
+        ====================================== -->
+
         <section
           id="simulationPanel"
           class="tab-panel hidden">
