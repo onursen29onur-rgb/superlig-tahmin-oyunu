@@ -5763,3 +5763,1021 @@ if (comparisonFitNote) {
     "Canlı puanlar son alınan skora göre değişir. " +
     "Altın hücreler biten maçlardaki tam skor eşleşmeleridir.";
 }
+/* ==============================================
+   İSTATİSTİKLER V1
+   Süper Lig Tahmin Oyunu
+   Supabase - Sadece Okuma
+
+   Mevcut app.js dosyasının
+   EN SONUNA EKLE
+============================================== */
+
+(function setupStatistics() {
+
+  const el = id =>
+    document.getElementById(id);
+
+  if (!el("statisticsPanel")) return;
+
+  let generation = 0;
+  let cache = null;
+
+  /* ==========================================
+     YARDIMCILAR
+  ========================================== */
+
+  const fmt = value =>
+    Number(value || 0).toLocaleString("tr-TR", {
+      maximumFractionDigits: 2
+    });
+
+  const percent = (hit, total) =>
+    total
+      ? (100 * hit / total).toLocaleString("tr-TR", {
+          maximumFractionDigits: 1
+        }) + "%"
+      : "0%";
+
+  const side = (h, a) =>
+    h > a ? 1 : h < a ? -1 : 0;
+
+  const keyOf = (matchId, playerId) =>
+    `${matchId}:${playerId}`;
+
+  const finished = () =>
+    allMatches.filter(m =>
+      matchState(m) === "finished" &&
+      hasMatchScore(m) &&
+      m.home_team !== "HISTORICAL"
+    );
+
+  const weeks = () =>
+    [...new Set(
+      allMatches.map(m => Number(m.week))
+    )]
+      .filter(w =>
+        Number.isInteger(w) && w > 0
+      )
+      .sort((a, b) => a - b);
+
+  const shownWeeks = () => {
+
+    const value =
+      el("statisticsWeekSelect")?.value || "all";
+
+    if (value === "all") return weeks();
+
+    if (value.startsWith("p:")) {
+
+      const n = Number(value.slice(2));
+
+      return weeks().filter(w =>
+        Math.floor((w - 1) / 4) + 1 === n
+      );
+
+    }
+
+    return [Number(value.slice(2))];
+
+  };
+
+  /* ==========================================
+     HAFTA VE DÖNEM FİLTRELERİ
+  ========================================== */
+
+  function fillFilters() {
+
+    const select = el("statisticsWeekSelect");
+
+    if (!select) return;
+
+    const previous = select.value || "all";
+
+    const ws = weeks();
+
+    const periods = [...new Set(
+      ws.map(w =>
+        Math.floor((w - 1) / 4) + 1
+      )
+    )];
+
+    select.innerHTML =
+      '<option value="all">Tüm Sezon</option>' +
+
+      periods.map(p => `
+        <option value="p:${p}">
+          Dönem ${p}
+          (${periodStart(p)}-${periodEnd(p)}. hafta)
+        </option>
+      `).join("") +
+
+      ws.map(w => `
+        <option value="w:${w}">
+          ${w}. Hafta
+        </option>
+      `).join("");
+
+    if ([...select.options].some(
+      o => o.value === previous
+    )) {
+      select.value = previous;
+    }
+
+  }
+
+  /* ==========================================
+     OYUNCU SEÇİCİLERİ
+  ========================================== */
+
+  function fillPlayers() {
+
+    for (const id of [
+      "comparePlayer1",
+      "comparePlayer2"
+    ]) {
+
+      const select = el(id);
+
+      if (!select) continue;
+
+      const previous = select.value;
+
+      select.innerHTML =
+        '<option value="">Oyuncu seç...</option>' +
+
+        players.map(p => `
+          <option value="${escapeHTML(p.id)}">
+            ${escapeHTML(p.name)}
+          </option>
+        `).join("");
+
+      if ([...select.options].some(
+        o => o.value === previous
+      )) {
+        select.value = previous;
+      }
+
+    }
+
+  }
+
+  /* ==========================================
+     SUPABASE VERİLERİNİ OKU
+  ========================================== */
+
+  async function readAll(queryFactory) {
+
+    const out = [];
+
+    for (
+      let offset = 0;
+      ;
+      offset += 1000
+    ) {
+
+      const { data, error } =
+        await queryFactory().range(
+          offset,
+          offset + 999
+        );
+
+      if (error) throw error;
+
+      out.push(...(data || []));
+
+      if (!data || data.length < 1000) {
+        break;
+      }
+
+    }
+
+    return out;
+
+  }
+
+  /* ==========================================
+     İSTATİSTİKLERİ YÜKLE
+  ========================================== */
+
+  async function loadStatistics() {
+
+    const request = ++generation;
+
+    const token = sessionToken();
+
+    const viewer = String(currentPlayer);
+
+    if (!token || !currentPlayer) return;
+
+    const body = el("statisticsBody");
+
+    if (body) {
+      body.innerHTML = `
+        <tr>
+          <td colspan="9">
+            İstatistikler hesaplanıyor...
+          </td>
+        </tr>
+      `;
+    }
+
+    try {
+
+      await Promise.all([
+        loadPlayers(),
+        loadMatches()
+      ]);
+
+      if (
+        request !== generation ||
+        token !== sessionToken() ||
+        viewer !== String(currentPlayer)
+      ) return;
+
+      fillFilters();
+      fillPlayers();
+
+      const games = finished();
+
+      const weekSet = [...new Set(
+        games.map(m => Number(m.week))
+      )].sort((a, b) => a - b);
+
+      const pointRows = [];
+      const predictionRows = [];
+
+      for (const week of weekSet) {
+
+        const weekGames = allMatches.filter(
+          m => Number(m.week) === week
+        );
+
+        const opening =
+          weekOpeningTime(weekGames);
+
+        if (
+          opening === null ||
+          Date.now() < opening
+        ) continue;
+
+        const ids = games
+          .filter(m =>
+            Number(m.week) === week
+          )
+          .map(m => m.id);
+
+        const [pred, points] =
+          await Promise.all([
+
+            supabaseClient.rpc(
+              "get_my_week_predictions",
+              {
+                p_token: token,
+                p_week: week
+              }
+            ),
+
+            ids.length
+              ? readAll(() =>
+                  supabaseClient
+                    .from("match_points")
+                    .select(
+                      "match_id,player_id,point_type,points"
+                    )
+                    .in("match_id", ids)
+                )
+              : Promise.resolve([])
+
+          ]);
+
+        if (
+          request !== generation ||
+          token !== sessionToken() ||
+          viewer !== String(currentPlayer)
+        ) return;
+
+        if (pred.error) throw pred.error;
+
+        predictionRows.push(
+          ...(pred.data || [])
+        );
+
+        pointRows.push(...points);
+
+      }
+
+      cache = {
+        games,
+        predictionRows,
+        pointRows
+      };
+
+      render();
+
+    } catch (error) {
+
+      if (request !== generation) return;
+
+      console.error(
+        "İstatistik hatası:",
+        error
+      );
+
+      if (handleSessionError(error)) return;
+
+      if (body) {
+
+        body.innerHTML = `
+          <tr>
+            ${escapeHTML(error.message || "")}
+            </td>
+          </tr>
+        `;
+
+      }
+
+    }
+
+  }
+
+  /* ==========================================
+     PERFORMANS HESAPLAMALARI
+  ========================================== */
+
+  function calculate() {
+
+    if (!cache) return null;
+
+    const selected =
+      new Set(shownWeeks());
+
+    const games = cache.games
+      .filter(m =>
+        selected.has(Number(m.week))
+      )
+      .sort((a, b) =>
+        new Date(a.kickoff_at) -
+          new Date(b.kickoff_at) ||
+        Number(a.id) - Number(b.id)
+      );
+
+    const gameMap = new Map(
+      games.map(m => [
+        String(m.id),
+        m
+      ])
+    );
+
+    const points = aggregatePoints(
+      cache.pointRows.filter(p =>
+        gameMap.has(String(p.match_id))
+      )
+    );
+
+    const rows = players.map(p => ({
+
+      id: String(p.id),
+      name: p.name,
+
+      predictions: 0,
+      exact: 0,
+      outcome: 0,
+      ou: 0,
+
+      streak: 0,
+      bestStreak: 0,
+
+      points: 0,
+
+      weekly: new Map()
+
+    }));
+
+    const predictionMap = new Map(
+      cache.predictionRows
+        .filter(validPrediction)
+        .map(p => [
+          keyOf(p.match_id, p.player_id),
+          p
+        ])
+    );
+
+    for (const match of games) {
+
+      const h = Number(match.home_score);
+      const a = Number(match.away_score);
+
+      for (const row of rows) {
+
+        const prediction =
+          predictionMap.get(
+            keyOf(match.id, row.id)
+          );
+
+        if (!prediction) {
+          row.streak = 0;
+          continue;
+        }
+
+        const ph =
+          Number(prediction.home_prediction);
+
+        const pa =
+          Number(prediction.away_prediction);
+
+        const exact =
+          ph === h && pa === a;
+
+        const outcome =
+          side(ph, pa) === side(h, a);
+
+        row.predictions++;
+
+        if (exact) {
+          row.exact++;
+        }
+
+        if (outcome) {
+
+          row.outcome++;
+
+          row.streak++;
+
+          row.bestStreak = Math.max(
+            row.bestStreak,
+            row.streak
+          );
+
+        } else {
+
+          row.streak = 0;
+
+        }
+
+        if (
+          (ph + pa > 2.5) ===
+          (h + a > 2.5)
+        ) {
+          row.ou++;
+        }
+
+        const pts = Number(
+          points.get(
+            keyOf(match.id, row.id)
+          )?.totalPoints || 0
+        );
+
+        row.points += pts;
+
+        const week = Number(match.week);
+
+        row.weekly.set(
+          week,
+          (row.weekly.get(week) || 0) + pts
+        );
+
+      }
+
+    }
+
+    return {
+      games,
+      rows
+    };
+
+  }
+
+  /* ==========================================
+     SEZON REKOR KARTLARI
+  ========================================== */
+
+  function recordCard(
+    title,
+    rows,
+    field,
+    suffix = ""
+  ) {
+
+    const max = Math.max(
+      0,
+      ...rows.map(p => p[field])
+    );
+
+    const names = max > 0
+
+      ? rows
+          .filter(p => p[field] === max)
+          .map(p => escapeHTML(p.name))
+          .join(", ")
+
+      : "Henüz yok";
+
+    return `
+      <div class="card">
+
+        <span class="eyebrow">
+          ${title}
+        </span>
+
+        <strong>
+          ${names}
+        </strong>
+
+        <p>
+          ${max > 0 ? fmt(max) + suffix : "-"}
+        </p>
+
+      </div>
+    `;
+
+  }
+
+  /* ==========================================
+     İKİ OYUNCUYU KARŞILAŞTIR
+  ========================================== */
+
+  function renderComparison(rows) {
+
+    const target =
+      el("statisticsComparison");
+
+    if (!target) return;
+
+    const a = rows.find(p =>
+      p.id === el("comparePlayer1")?.value
+    );
+
+    const b = rows.find(p =>
+      p.id === el("comparePlayer2")?.value
+    );
+
+    if (!a || !b) {
+
+      target.textContent =
+        "Karşılaştırmak için iki oyuncu seçiniz.";
+
+      return;
+
+    }
+
+    if (a.id === b.id) {
+
+      target.textContent =
+        "İki farklı oyuncu seçiniz.";
+
+      return;
+
+    }
+
+    const fields = [
+
+      ["Tahmin", "predictions"],
+      ["Tam skor", "exact"],
+      ["Doğru taraf", "outcome"],
+      ["Alt / Üst", "ou"],
+      ["En uzun seri", "bestStreak"],
+      ["Toplam puan", "points"]
+
+    ];
+
+    target.innerHTML = `
+
+      <div style="overflow-x:auto">
+
+        <table style="width:100%">
+
+          <thead>
+            <tr>
+              <th>İstatistik</th>
+              <th>${escapeHTML(a.name)}</th>
+              <th>${escapeHTML(b.name)}</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            ${fields.map(([label, field]) => `
+
+              <tr>
+
+                <td>${label}</td>
+
+                <td>
+                  ${fmt(a[field])}
+                </td>
+
+                <td>
+                  ${fmt(b[field])}
+                </td>
+
+              </tr>
+
+            `).join("")}
+
+            <tr>
+
+              <td>
+                Taraf başarı oranı
+              </td>
+
+              <td>
+                ${percent(
+                  a.outcome,
+                  a.predictions
+                )}
+              </td>
+
+              <td>
+                ${percent(
+                  b.outcome,
+                  b.predictions
+                )}
+              </td>
+
+            </tr>
+
+          </tbody>
+
+        </table>
+
+      </div>
+    `;
+
+  }
+
+  /* ==========================================
+     HAFTALIK PERFORMANS GRAFİĞİ
+  ========================================== */
+
+  function renderChart(rows, games) {
+
+    const target =
+      el("statisticsChart");
+
+    if (!target) return;
+
+    const ws = [...new Set(
+      games.map(m => Number(m.week))
+    )].sort((a, b) => a - b);
+
+    if (!ws.length) {
+
+      target.textContent =
+        "Henüz tamamlanan maç bulunmuyor.";
+
+      return;
+
+    }
+
+    const top = [...rows]
+      .sort((a, b) =>
+        b.points - a.points
+      )
+      .slice(0, 8);
+
+    const max = Math.max(
+      1,
+      ...top.flatMap(p =>
+        ws.map(w =>
+          p.weekly.get(w) || 0
+        )
+      )
+    );
+
+    const colors = [
+
+      "#22c55e",
+      "#38bdf8",
+      "#fbbf24",
+      "#f472b6",
+      "#a78bfa",
+      "#fb923c",
+      "#2dd4bf",
+      "#e879f9"
+
+    ];
+
+    target.classList.remove(
+      "statistics-placeholder"
+    );
+
+    target.innerHTML = `
+
+      <div style="overflow-x:auto">
+
+        <div style="
+          min-width:${Math.max(420, ws.length * 56)}px;
+          display:grid;
+          gap:12px;
+        ">
+
+          ${top.map((p, i) => `
+
+            <div style="
+              display:grid;
+              grid-template-columns:120px 1fr;
+              align-items:center;
+              gap:8px;
+            ">
+
+              <strong style="overflow-wrap:anywhere">
+                ${escapeHTML(p.name)}
+              </strong>
+
+              <div style="
+                display:flex;
+                gap:3px;
+                align-items:end;
+                height:72px;
+              ">
+
+                ${ws.map(w => {
+
+                  const value =
+                    p.weekly.get(w) || 0;
+
+                  return `
+
+                    <div
+                      title="${w}. hafta: ${fmt(value)} puan"
+                      style="
+                        flex:1;
+                        min-width:8px;
+                        height:${Math.max(
+                          2,
+                          70 * value / max
+                        )}px;
+                        background:${colors[i]};
+                        border-radius:4px 4px 0 0;
+                      ">
+                    </div>
+
+                  `;
+
+                }).join("")}
+
+              </div>
+
+            </div>
+
+          `).join("")}
+
+          <div style="
+            display:flex;
+            justify-content:space-between;
+            margin-left:128px;
+            color:var(--muted);
+            font-size:11px;
+          ">
+
+            <span>
+              ${ws[0]}. hafta
+            </span>
+
+            <span>
+              ${ws[ws.length - 1]}. hafta
+            </span>
+
+          </div>
+
+        </div>
+
+      </div>
+
+      <p style="
+        color:var(--muted);
+        font-size:12px;
+      ">
+
+        En yüksek toplam puanlı ilk 8 oyuncu.
+        Çubuklar soldan sağa haftaları gösterir.
+
+      </p>
+    `;
+
+  }
+
+  /* ==========================================
+     TÜM İSTATİSTİKLERİ GÖSTER
+  ========================================== */
+
+  function render() {
+
+    const data = calculate();
+
+    if (!data) return;
+
+    const {
+      games,
+      rows
+    } = data;
+
+    const sort =
+      el("statisticsSortSelect")?.value ||
+      "points";
+
+    const field = {
+
+      points: "points",
+      accuracy: "outcome",
+      exact: "exact",
+      outcome: "outcome",
+      streak: "bestStreak"
+
+    }[sort] || "points";
+
+    rows.sort((a, b) =>
+
+      sort === "accuracy"
+
+        ? (
+            b.predictions
+              ? b.outcome / b.predictions
+              : 0
+          ) - (
+            a.predictions
+              ? a.outcome / a.predictions
+              : 0
+          ) || b.points - a.points
+
+        : b[field] - a[field] ||
+          b.points - a.points ||
+          a.name.localeCompare(
+            b.name,
+            "tr"
+          )
+
+    );
+
+    const total = rows.reduce(
+      (n, p) =>
+        n + p.predictions,
+      0
+    );
+
+    const hits = rows.reduce(
+      (n, p) =>
+        n + p.outcome,
+      0
+    );
+
+    /* KPI KARTLARI */
+
+    el("statsPlayerCount").textContent =
+      fmt(players.length);
+
+    el("statsMatchCount").textContent =
+      fmt(games.length);
+
+    el("statsPredictionCount").textContent =
+      fmt(total);
+
+    el("statsAverageAccuracy").textContent =
+      percent(hits, total);
+
+    /* PERFORMANS TABLOSU */
+
+    el("statisticsBody").innerHTML =
+
+      rows.length
+
+        ? rows.map((p, i) => `
+
+          <tr>
+
+            <td>${i + 1}</td>
+
+            <td>
+              <strong>
+                ${escapeHTML(p.name)}
+              </strong>
+            </td>
+
+            <td>${p.predictions}</td>
+
+            <td>${p.exact}</td>
+
+            <td>${p.outcome}</td>
+
+            <td>${p.ou}</td>
+
+            <td>
+              ${percent(
+                p.outcome,
+                p.predictions
+              )}
+            </td>
+
+            <td>${p.bestStreak}</td>
+
+            <td>${fmt(p.points)}</td>
+
+          </tr>
+
+        `).join("")
+
+        : `
+          <tr>
+            <td colspan="9">
+              Oyuncu bulunamadı.
+            </td>
+          </tr>
+        `;
+
+    /* REKORLAR */
+
+    el("statisticsRecords").innerHTML = [
+
+      recordCard(
+        "🎯 EN ÇOK TAM SKOR",
+        rows,
+        "exact"
+      ),
+
+      recordCard(
+        "✅ EN ÇOK DOĞRU TARAF",
+        rows,
+        "outcome"
+      ),
+
+      recordCard(
+        "🔥 EN UZUN SERİ",
+        rows,
+        "bestStreak"
+      ),
+
+      recordCard(
+        "🏆 EN ÇOK PUAN",
+        rows,
+        "points",
+        " puan"
+      )
+
+    ].join("");
+
+    /* GRAFİK VE KARŞILAŞTIRMA */
+
+    renderChart(rows, games);
+
+    renderComparison(rows);
+
+  }
+
+  /* ==========================================
+     BUTONLAR VE OLAYLAR
+  ========================================== */
+
+  document.querySelector(
+    '.tab[data-tab="statistics"]'
+  )?.addEventListener(
+    "click",
+    () => loadStatistics()
+  );
+
+  el("refreshStatisticsBtn")
+    ?.addEventListener(
+      "click",
+      () => loadStatistics()
+    );
+
+  el("statisticsWeekSelect")
+    ?.addEventListener(
+      "change",
+      render
+    );
+
+  el("statisticsSortSelect")
+    ?.addEventListener(
+      "change",
+      render
+    );
+
+  el("comparePlayer1")
+    ?.addEventListener(
+      "change",
+      () => {
+
+        if (cache) {
+          renderComparison(
+            calculate().rows
+          );
+        }
+
+      }
+    );
+
+  el("comparePlayer2")
+    ?.addEventListener(
+      "change",
+      () => {
+
+        if (cache) {
+          renderComparison(
+            calculate().rows
+          );
+        }
+
+      }
+    );
+
+})();
