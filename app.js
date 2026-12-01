@@ -5771,1013 +5771,411 @@ if (comparisonFitNote) {
    Mevcut app.js dosyasının
    EN SONUNA EKLE
 ============================================== */
-
 (function setupStatistics() {
+  const el = id => document.getElementById(id);
+  const panel = el("statisticsPanel");
+  if (!panel) return;
 
-  const el = id =>
-    document.getElementById(id);
-
-  if (!el("statisticsPanel")) return;
-
-  let generation = 0;
   let cache = null;
+  let requestNo = 0;
 
-  /* ==========================================
-     YARDIMCILAR
-  ========================================== */
+  const key = (match, player) => `${match}:${player}`;
+  const fmt = n => Number(n).toLocaleString("tr-TR", {
+    maximumFractionDigits: 2
+  });
+  const ratio = (hits, total) => total ? hits / total : 0;
+  const pct = (hits, total) => total
+    ? `%${fmt(100 * hits / total)}`
+    : "—";
+  const side = (home, away) => Math.sign(home - away);
+  const name = p => escapeHTML(String(p.name));
+  const matchLabel = m =>
+    `${escapeHTML(m.home_team)} ${Number(m.home_score)}–${Number(m.away_score)} ${escapeHTML(m.away_team)}`;
 
-  const fmt = value =>
-    Number(value || 0).toLocaleString("tr-TR", {
-      maximumFractionDigits: 2
-    });
+  function setText(id, text) {
+    const node = el(id);
+    if (node) node.textContent = text;
+  }
 
-  const percent = (hit, total) =>
-    total
-      ? (100 * hit / total).toLocaleString("tr-TR", {
-          maximumFractionDigits: 1
-        }) + "%"
-      : "0%";
+  function setHTML(id, html) {
+    const node = el(id);
+    if (node) node.innerHTML = html;
+  }
 
-  const side = (h, a) =>
-    h > a ? 1 : h < a ? -1 : 0;
-
-  const keyOf = (matchId, playerId) =>
-    `${matchId}:${playerId}`;
-
-  const finished = () =>
-    allMatches.filter(m =>
-      matchState(m) === "finished" &&
-      hasMatchScore(m) &&
-      m.home_team !== "HISTORICAL"
-    );
-
-  const weeks = () =>
-    [...new Set(
-      allMatches.map(m => Number(m.week))
-    )]
-      .filter(w =>
-        Number.isInteger(w) && w > 0
-      )
-      .sort((a, b) => a - b);
-
-  const shownWeeks = () => {
-
-    const value =
-      el("statisticsWeekSelect")?.value || "all";
-
-    if (value === "all") return weeks();
-
-    if (value.startsWith("p:")) {
-
-      const n = Number(value.slice(2));
-
-      return weeks().filter(w =>
-        Math.floor((w - 1) / 4) + 1 === n
-      );
-
-    }
-
-    return [Number(value.slice(2))];
-
-  };
-
-  /* ==========================================
-     HAFTA VE DÖNEM FİLTRELERİ
-  ========================================== */
+  function setOptions(id, options, fallback) {
+    const node = el(id);
+    if (!node) return;
+    const previous = node.value;
+    node.replaceChildren(...options.map(([value, label]) =>
+      new Option(label, value)
+    ));
+    node.value = options.some(([value]) => value === previous)
+      ? previous
+      : fallback;
+  }
 
   function fillFilters() {
+    const weeks = [...new Set(allMatches.map(m => Number(m.week)))]
+      .filter(w => Number.isInteger(w) && w > 0)
+      .sort((a, b) => a - b);
+    const periods = [...new Set(weeks.map(w => Math.ceil(w / 4)))];
 
-    const select = el("statisticsWeekSelect");
+    setOptions("statisticsWeekSelect", [
+      ["all", "Tüm Sezon"],
+      ...periods.map(p => [
+        `p:${p}`, `Dönem ${p} (${periodStart(p)}–${periodEnd(p)}. hafta)`
+      ]),
+      ...weeks.map(w => [`w:${w}`, `${w}. Hafta`])
+    ], "all");
 
-    if (!select) return;
-
-    const previous = select.value || "all";
-
-    const ws = weeks();
-
-    const periods = [...new Set(
-      ws.map(w =>
-        Math.floor((w - 1) / 4) + 1
-      )
-    )];
-
-    select.innerHTML =
-      '<option value="all">Tüm Sezon</option>' +
-
-      periods.map(p => `
-        <option value="p:${p}">
-          Dönem ${p}
-          (${periodStart(p)}-${periodEnd(p)}. hafta)
-        </option>
-      `).join("") +
-
-      ws.map(w => `
-        <option value="w:${w}">
-          ${w}. Hafta
-        </option>
-      `).join("");
-
-    if ([...select.options].some(
-      o => o.value === previous
-    )) {
-      select.value = previous;
-    }
-
+    const choices = [
+      ["", "Oyuncu seç..."],
+      ...players.map(p => [String(p.id), String(p.name)])
+    ];
+    setOptions("comparePlayer1", choices, "");
+    setOptions("comparePlayer2", choices, "");
   }
 
-  /* ==========================================
-     OYUNCU SEÇİCİLERİ
-  ========================================== */
+  async function readMatchPoints(ids) {
+    const rows = [];
+    const size = 200;
 
-  function fillPlayers() {
-
-    for (const id of [
-      "comparePlayer1",
-      "comparePlayer2"
-    ]) {
-
-      const select = el(id);
-
-      if (!select) continue;
-
-      const previous = select.value;
-
-      select.innerHTML =
-        '<option value="">Oyuncu seç...</option>' +
-
-        players.map(p => `
-          <option value="${escapeHTML(p.id)}">
-            ${escapeHTML(p.name)}
-          </option>
-        `).join("");
-
-      if ([...select.options].some(
-        o => o.value === previous
-      )) {
-        select.value = previous;
-      }
-
-    }
-
-  }
-
-  /* ==========================================
-     SUPABASE VERİLERİNİ OKU
-  ========================================== */
-
-  async function readAll(queryFactory) {
-
-    const out = [];
-
-    for (
-      let offset = 0;
-      ;
-      offset += 1000
-    ) {
-
-      const { data, error } =
-        await queryFactory().range(
-          offset,
-          offset + 999
-        );
+    for (let offset = 0; ; offset += size) {
+      const { data, error } = await supabaseClient
+        .from("match_points")
+        .select("match_id,player_id,point_type,points")
+        .in("match_id", ids)
+        .order("match_id")
+        .order("player_id")
+        .order("point_type")
+        .range(offset, offset + size - 1);
 
       if (error) throw error;
-
-      out.push(...(data || []));
-
-      if (!data || data.length < 1000) {
-        break;
-      }
-
+      rows.push(...(data || []));
+      if ((data || []).length < size) return rows;
     }
-
-    return out;
-
   }
 
-  /* ==========================================
-     İSTATİSTİKLERİ YÜKLE
-  ========================================== */
+  function clearStats(message) {
+    setHTML("statisticsBody", `<tr><td colspan="9">${escapeHTML(message)}</td></tr>`);
+    for (const id of [
+      "statsPlayerCount", "statsMatchCount",
+      "statsPredictionCount", "statsAverageAccuracy"
+    ]) setText(id, "—");
+    for (const id of [
+      "statisticsRecords", "statisticsBestMatch",
+      "statisticsShame", "statisticsComparison"
+    ]) setText(id, "");
+  }
 
   async function loadStatistics() {
-
-    const request = ++generation;
-
+    const request = ++requestNo;
     const token = sessionToken();
-
-    const viewer = String(currentPlayer);
-
     if (!token || !currentPlayer) return;
 
-    const body = el("statisticsBody");
+    const stale = () =>
+      request !== requestNo || sessionToken() !== token || !currentPlayer;
 
-    if (body) {
-      body.innerHTML = `
-        <tr>
-          <td colspan="9">
-            İstatistikler hesaplanıyor...
-          </td>
-        </tr>
-      `;
-    }
+    cache = null;
+    clearStats("İstatistikler yükleniyor…");
+    setHTML("medalBody", '<tr><td colspan="6">Madalyalar yükleniyor…</td></tr>');
 
     try {
-
-      await Promise.all([
-        loadPlayers(),
-        loadMatches()
-      ]);
-
-      if (
-        request !== generation ||
-        token !== sessionToken() ||
-        viewer !== String(currentPlayer)
-      ) return;
+      await Promise.all([loadPlayers(), loadMatches()]);
+      if (stale()) return;
 
       fillFilters();
-      fillPlayers();
 
-      const games = finished();
+      // Madalya hesabı eski dönem kurallarını kullanmaya devam eder.
+      void loadPeriodLeaderboard().catch(error => {
+        if (!stale()) {
+          console.error("Madalyalar yüklenemedi:", error);
+          setHTML("medalBody",
+            '<tr><td colspan="6">Madalya tablosu yüklenemedi.</td></tr>');
+        }
+      });
 
-      const weekSet = [...new Set(
-        games.map(m => Number(m.week))
-      )].sort((a, b) => a - b);
-
-      const pointRows = [];
-      const predictionRows = [];
-
-      for (const week of weekSet) {
-
-        const weekGames = allMatches.filter(
-          m => Number(m.week) === week
-        );
-
-        const opening =
-          weekOpeningTime(weekGames);
-
-        if (
-          opening === null ||
-          Date.now() < opening
-        ) continue;
-
-        const ids = games
-          .filter(m =>
-            Number(m.week) === week
-          )
-          .map(m => m.id);
-
-        const [pred, points] =
-          await Promise.all([
-
-            supabaseClient.rpc(
-              "get_my_week_predictions",
-              {
-                p_token: token,
-                p_week: week
-              }
-            ),
-
-            ids.length
-              ? readAll(() =>
-                  supabaseClient
-                    .from("match_points")
-                    .select(
-                      "match_id,player_id,point_type,points"
-                    )
-                    .in("match_id", ids)
-                )
-              : Promise.resolve([])
-
-          ]);
-
-        if (
-          request !== generation ||
-          token !== sessionToken() ||
-          viewer !== String(currentPlayer)
-        ) return;
-
-        if (pred.error) throw pred.error;
-
-        predictionRows.push(
-          ...(pred.data || [])
-        );
-
-        pointRows.push(...points);
-
-      }
-
-      cache = {
-        games,
-        predictionRows,
-        pointRows
-      };
-
-      render();
-
-    } catch (error) {
-
-      if (request !== generation) return;
-
-      console.error(
-        "İstatistik hatası:",
-        error
+      const games = allMatches.filter(m =>
+        m.home_team !== "HISTORICAL" &&
+        matchState(m) === "finished" &&
+        hasMatchScore(m)
+      ).sort((a, b) =>
+        Date.parse(a.kickoff_at) - Date.parse(b.kickoff_at) ||
+        String(a.id).localeCompare(String(b.id), "tr", { numeric: true })
       );
 
-      if (handleSessionError(error)) return;
+      const predictions = new Map();
+      const pointRows = [];
+      const dataWeeks = new Set();
 
-      if (body) {
+      for (const week of [...new Set(games.map(m => Number(m.week)))]) {
+        if (stale()) return;
+        const opening = weekOpeningTime(
+          allMatches.filter(m => Number(m.week) === week)
+        );
+        if (opening === null || Date.now() < opening) continue;
 
-        body.innerHTML = `
-          <tr>
-            ${escapeHTML(error.message || "")}
-            </td>
-          </tr>
-        `;
+        const ids = games.filter(m => Number(m.week) === week).map(m => m.id);
+        const idSet = new Set(ids.map(String));
 
+        const [result, points] = await Promise.all([
+          supabaseClient.rpc("get_my_week_predictions", {
+            p_token: token,
+            p_week: week
+          }),
+          readMatchPoints(ids)
+        ]);
+
+        if (stale()) return;
+        if (result.error) throw result.error;
+
+        for (const p of result.data || []) {
+          if (idSet.has(String(p.match_id)) && validPrediction(p)) {
+            predictions.set(key(p.match_id, p.player_id), p);
+          }
+        }
+        dataWeeks.add(week);
+        pointRows.push(...points);
       }
 
+      cache = { token, games, predictions, points: aggregatePoints(pointRows), dataWeeks };
+      render();
+    } catch (error) {
+      if (stale()) return;
+      console.error("İstatistik hatası:", error);
+      if (handleSessionError(error)) return;
+      clearStats(`İstatistikler yüklenemedi: ${error.message || "Bilinmeyen hata"}`);
     }
-
   }
 
-  /* ==========================================
-     PERFORMANS HESAPLAMALARI
-  ========================================== */
-
-  function calculate() {
-
-    if (!cache) return null;
-
-    const selected =
-      new Set(shownWeeks());
-
-    const games = cache.games
-      .filter(m =>
-        selected.has(Number(m.week))
-      )
-      .sort((a, b) =>
-        new Date(a.kickoff_at) -
-          new Date(b.kickoff_at) ||
-        Number(a.id) - Number(b.id)
-      );
-
-    const gameMap = new Map(
-      games.map(m => [
-        String(m.id),
-        m
-      ])
-    );
-
-    const points = aggregatePoints(
-      cache.pointRows.filter(p =>
-        gameMap.has(String(p.match_id))
-      )
-    );
-
+  function calculate(games, source) {
     const rows = players.map(p => ({
-
       id: String(p.id),
       name: p.name,
-
       predictions: 0,
       exact: 0,
       outcome: 0,
       ou: 0,
-
-      streak: 0,
-      bestStreak: 0,
-
+      missed: 0,
+      zero: 0,
       points: 0,
-
-      weekly: new Map()
-
+      goodRun: 0,
+      badRun: 0,
+      bestRun: 0,
+      worstRun: 0
     }));
 
-    const predictionMap = new Map(
-      cache.predictionRows
-        .filter(validPrediction)
-        .map(p => [
-          keyOf(p.match_id, p.player_id),
-          p
-        ])
-    );
+    let maxPoints = 0;
+    let biggestMiss = 0;
+    let records = [];
+    let misses = [];
 
-    for (const match of games) {
+    for (const m of games) {
+      if (!source.dataWeeks.has(Number(m.week))) continue;
+      const h = Number(m.home_score);
+      const a = Number(m.away_score);
 
-      const h = Number(match.home_score);
-      const a = Number(match.away_score);
+      for (const p of rows) {
+        const k = key(m.id, p.id);
+        const pred = source.predictions.get(k);
+        const points = Number(source.points.get(k)?.totalPoints ?? 0);
 
-      for (const row of rows) {
+        p.points += points;
+        if (points > 0 && points >= maxPoints) {
+          if (points > maxPoints) records = [];
+          maxPoints = points;
+          records.push({ p, m, pred, points });
+        }
 
-        const prediction =
-          predictionMap.get(
-            keyOf(match.id, row.id)
-          );
-
-        if (!prediction) {
-          row.streak = 0;
+        if (!pred) {
+          p.missed++;
+          p.goodRun = 0;
+          p.badRun = 0;
           continue;
         }
 
-        const ph =
-          Number(prediction.home_prediction);
+        const ph = Number(pred.home_prediction);
+        const pa = Number(pred.away_prediction);
+        p.predictions++;
+        if (points === 0) p.zero++;
+        if (ph === h && pa === a) p.exact++;
+        if ((ph + pa >= 3) === (h + a >= 3)) p.ou++;
 
-        const pa =
-          Number(prediction.away_prediction);
-
-        const exact =
-          ph === h && pa === a;
-
-        const outcome =
-          side(ph, pa) === side(h, a);
-
-        row.predictions++;
-
-        if (exact) {
-          row.exact++;
-        }
-
-        if (outcome) {
-
-          row.outcome++;
-
-          row.streak++;
-
-          row.bestStreak = Math.max(
-            row.bestStreak,
-            row.streak
-          );
-
+        if (side(ph, pa) === side(h, a)) {
+          p.outcome++;
+          p.bestRun = Math.max(p.bestRun, ++p.goodRun);
+          p.badRun = 0;
         } else {
-
-          row.streak = 0;
-
+          p.worstRun = Math.max(p.worstRun, ++p.badRun);
+          p.goodRun = 0;
         }
 
-        if (
-          (ph + pa > 2.5) ===
-          (h + a > 2.5)
-        ) {
-          row.ou++;
+        const deviation = Math.abs(ph - h) + Math.abs(pa - a);
+        if (deviation > 0 && deviation >= biggestMiss) {
+          if (deviation > biggestMiss) misses = [];
+          biggestMiss = deviation;
+          misses.push({ p, m, ph, pa, deviation });
         }
-
-        const pts = Number(
-          points.get(
-            keyOf(match.id, row.id)
-          )?.totalPoints || 0
-        );
-
-        row.points += pts;
-
-        const week = Number(match.week);
-
-        row.weekly.set(
-          week,
-          (row.weekly.get(week) || 0) + pts
-        );
-
       }
-
     }
 
-    return {
-      games,
-      rows
-    };
-
+    return { rows, records, misses };
   }
 
-  /* ==========================================
-     SEZON REKOR KARTLARI
-  ========================================== */
-
-  function recordCard(
-    title,
-    rows,
-    field,
-    suffix = ""
-  ) {
-
-    const max = Math.max(
-      0,
-      ...rows.map(p => p[field])
-    );
-
-    const names = max > 0
-
-      ? rows
-          .filter(p => p[field] === max)
-          .map(p => escapeHTML(p.name))
-          .join(", ")
-
-      : "Henüz yok";
-
-    return `
-      <div class="card">
-
-        <span class="eyebrow">
-          ${title}
-        </span>
-
-        <strong>
-          ${names}
-        </strong>
-
-        <p>
-          ${max > 0 ? fmt(max) + suffix : "-"}
-        </p>
-
-      </div>
-    `;
-
+  function card(title, body, lower = false) {
+    return `<div class="card${lower ? " shame-card" : ""}">
+      <span class="eyebrow">${title}</span>${body}
+    </div>`;
   }
 
-  /* ==========================================
-     İKİ OYUNCUYU KARŞILAŞTIR
-  ========================================== */
+  function extreme(title, rows, measure, display, {
+    min = false, lower = false, showZero = false
+  } = {}) {
+    if (!rows.length) return card(title, "<p>Henüz veri yok.</p>", lower);
 
-  function renderComparison(rows) {
-
-    const target =
-      el("statisticsComparison");
-
-    if (!target) return;
-
-    const a = rows.find(p =>
-      p.id === el("comparePlayer1")?.value
-    );
-
-    const b = rows.find(p =>
-      p.id === el("comparePlayer2")?.value
-    );
-
-    if (!a || !b) {
-
-      target.textContent =
-        "Karşılaştırmak için iki oyuncu seçiniz.";
-
-      return;
-
+    const values = rows.map(measure);
+    const value = min ? Math.min(...values) : Math.max(...values);
+    if (!min && !showZero && value === 0) {
+      return card(title, "<p>Henüz yok.</p>", lower);
     }
 
-    if (a.id === b.id) {
+    const tied = rows.filter(p => measure(p) === value);
+    return card(title, tied.map(p =>
+      `<p><strong>${name(p)}</strong>${display(p)}</p>`
+    ).join(""), lower);
+  }
 
-      target.textContent =
-        "İki farklı oyuncu seçiniz.";
-
+  function showSingleMatchRecord(records) {
+    if (!records.length) {
+      setText("statisticsBestMatch", "Henüz kayıtlı maç puanı yok.");
       return;
+    }
 
+    setHTML("statisticsBestMatch", `
+      <div class="best-match-points">${fmt(records[0].points)} <small>puan</small></div>
+      <div class="best-match-list">
+        ${records.map(({ p, m, pred }) => `
+          <div class="best-match-item">
+            <strong>${name(p)}</strong>
+            <span>${Number(m.week)}. hafta · ${matchLabel(m)}</span>
+            ${pred ? `<span>Tahmini: ${Number(pred.home_prediction)}–${Number(pred.away_prediction)}</span>` : ""}
+          </div>
+        `).join("")}
+      </div>`);
+  }
+
+  function showComparison(rows) {
+    const a = rows.find(p => p.id === el("comparePlayer1")?.value);
+    const b = rows.find(p => p.id === el("comparePlayer2")?.value);
+
+    if (!a || !b || a.id === b.id) {
+      setText("statisticsComparison", "Karşılaştırmak için iki farklı oyuncu seç.");
+      return;
     }
 
     const fields = [
-
-      ["Tahmin", "predictions"],
-      ["Tam skor", "exact"],
-      ["Doğru taraf", "outcome"],
-      ["Alt / Üst", "ou"],
-      ["En uzun seri", "bestStreak"],
-      ["Toplam puan", "points"]
-
+      ["Tahmin", p => fmt(p.predictions)],
+      ["Tam skor", p => fmt(p.exact)],
+      ["Doğru taraf", p => fmt(p.outcome)],
+      ["Taraf başarısı", p => pct(p.outcome, p.predictions)],
+      ["Alt/Üst", p => fmt(p.ou)],
+      ["En uzun doğru seri", p => fmt(p.bestRun)],
+      ["Sıfır puan alınan maç", p => fmt(p.zero)],
+      ["Puan", p => fmt(p.points)]
     ];
 
-    target.innerHTML = `
-
-      <div style="overflow-x:auto">
-
-        <table style="width:100%">
-
-          <thead>
-            <tr>
-              <th>İstatistik</th>
-              <th>${escapeHTML(a.name)}</th>
-              <th>${escapeHTML(b.name)}</th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            ${fields.map(([label, field]) => `
-
-              <tr>
-
-                <td>${label}</td>
-
-                <td>
-                  ${fmt(a[field])}
-                </td>
-
-                <td>
-                  ${fmt(b[field])}
-                </td>
-
-              </tr>
-
-            `).join("")}
-
-            <tr>
-
-              <td>
-                Taraf başarı oranı
-              </td>
-
-              <td>
-                ${percent(
-                  a.outcome,
-                  a.predictions
-                )}
-              </td>
-
-              <td>
-                ${percent(
-                  b.outcome,
-                  b.predictions
-                )}
-              </td>
-
-            </tr>
-
-          </tbody>
-
-        </table>
-
-      </div>
-    `;
-
+    setHTML("statisticsComparison", `
+      <div style="overflow-x:auto"><table style="width:100%">
+        <thead><tr><th>İstatistik</th><th>${name(a)}</th><th>${name(b)}</th></tr></thead>
+        <tbody>${fields.map(([label, value]) =>
+          `<tr><td>${label}</td><td>${value(a)}</td><td>${value(b)}</td></tr>`
+        ).join("")}</tbody>
+      </table></div>`);
   }
-
-  /* ==========================================
-     HAFTALIK PERFORMANS GRAFİĞİ
-  ========================================== */
-
-  function renderChart(rows, games) {
-
-    const target =
-      el("statisticsChart");
-
-    if (!target) return;
-
-    const ws = [...new Set(
-      games.map(m => Number(m.week))
-    )].sort((a, b) => a - b);
-
-    if (!ws.length) {
-
-      target.textContent =
-        "Henüz tamamlanan maç bulunmuyor.";
-
-      return;
-
-    }
-
-    const top = [...rows]
-      .sort((a, b) =>
-        b.points - a.points
-      )
-      .slice(0, 8);
-
-    const max = Math.max(
-      1,
-      ...top.flatMap(p =>
-        ws.map(w =>
-          p.weekly.get(w) || 0
-        )
-      )
-    );
-
-    const colors = [
-
-      "#22c55e",
-      "#38bdf8",
-      "#fbbf24",
-      "#f472b6",
-      "#a78bfa",
-      "#fb923c",
-      "#2dd4bf",
-      "#e879f9"
-
-    ];
-
-    target.classList.remove(
-      "statistics-placeholder"
-    );
-
-    target.innerHTML = `
-
-      <div style="overflow-x:auto">
-
-        <div style="
-          min-width:${Math.max(420, ws.length * 56)}px;
-          display:grid;
-          gap:12px;
-        ">
-
-          ${top.map((p, i) => `
-
-            <div style="
-              display:grid;
-              grid-template-columns:120px 1fr;
-              align-items:center;
-              gap:8px;
-            ">
-
-              <strong style="overflow-wrap:anywhere">
-                ${escapeHTML(p.name)}
-              </strong>
-
-              <div style="
-                display:flex;
-                gap:3px;
-                align-items:end;
-                height:72px;
-              ">
-
-                ${ws.map(w => {
-
-                  const value =
-                    p.weekly.get(w) || 0;
-
-                  return `
-
-                    <div
-                      title="${w}. hafta: ${fmt(value)} puan"
-                      style="
-                        flex:1;
-                        min-width:8px;
-                        height:${Math.max(
-                          2,
-                          70 * value / max
-                        )}px;
-                        background:${colors[i]};
-                        border-radius:4px 4px 0 0;
-                      ">
-                    </div>
-
-                  `;
-
-                }).join("")}
-
-              </div>
-
-            </div>
-
-          `).join("")}
-
-          <div style="
-            display:flex;
-            justify-content:space-between;
-            margin-left:128px;
-            color:var(--muted);
-            font-size:11px;
-          ">
-
-            <span>
-              ${ws[0]}. hafta
-            </span>
-
-            <span>
-              ${ws[ws.length - 1]}. hafta
-            </span>
-
-          </div>
-
-        </div>
-
-      </div>
-
-      <p style="
-        color:var(--muted);
-        font-size:12px;
-      ">
-
-        En yüksek toplam puanlı ilk 8 oyuncu.
-        Çubuklar soldan sağa haftaları gösterir.
-
-      </p>
-    `;
-
-  }
-
-  /* ==========================================
-     TÜM İSTATİSTİKLERİ GÖSTER
-  ========================================== */
 
   function render() {
+    if (!cache || cache.token !== sessionToken() || !currentPlayer) return;
 
-    const data = calculate();
+    const filter = el("statisticsWeekSelect")?.value || "all";
+    const games = cache.games.filter(m =>
+      filter === "all" ||
+      filter === `w:${Number(m.week)}` ||
+      filter === `p:${Math.ceil(Number(m.week) / 4)}`
+    );
 
-    if (!data) return;
+    const { rows, misses } = calculate(games, cache);
+    // Tek maç rekoru sezon genelidir, hafta filtresiyle değişmez.
+    const { records } = calculate(cache.games, cache);
 
-    const {
-      games,
-      rows
-    } = data;
-
-    const sort =
-      el("statisticsSortSelect")?.value ||
-      "points";
-
-    const field = {
-
-      points: "points",
-      accuracy: "outcome",
-      exact: "exact",
-      outcome: "outcome",
-      streak: "bestStreak"
-
-    }[sort] || "points";
-
+    const orders = {
+      points: p => p.points,
+      accuracy: p => p.predictions ? ratio(p.outcome, p.predictions) : -1,
+      exact: p => p.exact,
+      outcome: p => p.outcome,
+      streak: p => p.bestRun
+    };
+    const order = orders[el("statisticsSortSelect")?.value] || orders.points;
     rows.sort((a, b) =>
-
-      sort === "accuracy"
-
-        ? (
-            b.predictions
-              ? b.outcome / b.predictions
-              : 0
-          ) - (
-            a.predictions
-              ? a.outcome / a.predictions
-              : 0
-          ) || b.points - a.points
-
-        : b[field] - a[field] ||
-          b.points - a.points ||
-          a.name.localeCompare(
-            b.name,
-            "tr"
-          )
-
+      order(b) - order(a) || b.points - a.points ||
+      String(a.name).localeCompare(String(b.name), "tr")
     );
 
-    const total = rows.reduce(
-      (n, p) =>
-        n + p.predictions,
-      0
-    );
+    const total = rows.reduce((sum, p) => sum + p.predictions, 0);
+    const hits = rows.reduce((sum, p) => sum + p.outcome, 0);
+    setText("statsPlayerCount", fmt(rows.length));
+    setText("statsMatchCount", fmt(games.length));
+    setText("statsPredictionCount", fmt(total));
+    setText("statsAverageAccuracy", pct(hits, total));
 
-    const hits = rows.reduce(
-      (n, p) =>
-        n + p.outcome,
-      0
-    );
+    setHTML("statisticsBody", rows.length ? rows.map((p, i) => `
+      <tr>
+        <td>${i + 1}</td><td><strong>${name(p)}</strong></td>
+        <td>${p.predictions}</td><td>${p.exact}</td><td>${p.outcome}</td>
+        <td>${p.ou}</td><td>${pct(p.outcome, p.predictions)}</td>
+        <td>${p.bestRun}</td><td>${fmt(p.points)}</td>
+      </tr>
+    `).join("") : '<tr><td colspan="9">Oyuncu bulunamadı.</td></tr>');
 
-    /* KPI KARTLARI */
+    const active = rows.filter(p => p.predictions > 0);
+    const low = { min: true, lower: true };
+    const high = { lower: true };
+    const count = field => p => `${fmt(p[field])} maç`;
+    const points = p => `${fmt(p.points)} puan`;
 
-    el("statsPlayerCount").textContent =
-      fmt(players.length);
+    setHTML("statisticsRecords", [
+      extreme("🎯 En çok tam skor", active, p => p.exact, p => `${p.exact} tam skor`),
+      extreme("✅ En çok doğru taraf", active, p => p.outcome, count("outcome")),
+      extreme("🔥 En uzun doğru seri", active, p => p.bestRun, count("bestRun")),
+      extreme("🏆 En çok puan", rows, p => p.points, points)
+    ].join(""));
 
-    el("statsMatchCount").textContent =
-      fmt(games.length);
+    setHTML("statisticsShame", [
+      extreme("📉 En az puan", active, p => p.points, points, low),
+      extreme("🙈 En düşük taraf başarısı", active,
+        p => ratio(p.outcome, p.predictions),
+        p => `${pct(p.outcome, p.predictions)} (${p.outcome}/${p.predictions})`, low),
+      extreme("🎯 En az tam skor", active, p => p.exact, p => `${p.exact} tam skor`, low),
+      extreme("🥶 En uzun yanlış taraf serisi", active, p => p.worstRun, count("worstRun"), high),
+      extreme("🥚 En çok sıfır puan alınan maç", active, p => p.zero, count("zero"), high),
+      extreme("😴 En çok tahmin girilmeyen maç", active, p => p.missed, count("missed"), high),
+      card("🤡 Skordan en uzak tahmin", misses.length ? misses.map(x =>
+        `<p><strong>${name(x.p)}</strong>
+         ${matchLabel(x.m)} · Tahmin: ${x.ph}–${x.pa} · ${x.deviation} gol sapma</p>`
+      ).join("") : "<p>Henüz yok.</p>", true)
+    ].join(""));
 
-    el("statsPredictionCount").textContent =
-      fmt(total);
-
-    el("statsAverageAccuracy").textContent =
-      percent(hits, total);
-
-    /* PERFORMANS TABLOSU */
-
-    el("statisticsBody").innerHTML =
-
-      rows.length
-
-        ? rows.map((p, i) => `
-
-          <tr>
-
-            <td>${i + 1}</td>
-
-            <td>
-              <strong>
-                ${escapeHTML(p.name)}
-              </strong>
-            </td>
-
-            <td>${p.predictions}</td>
-
-            <td>${p.exact}</td>
-
-            <td>${p.outcome}</td>
-
-            <td>${p.ou}</td>
-
-            <td>
-              ${percent(
-                p.outcome,
-                p.predictions
-              )}
-            </td>
-
-            <td>${p.bestStreak}</td>
-
-            <td>${fmt(p.points)}</td>
-
-          </tr>
-
-        `).join("")
-
-        : `
-          <tr>
-            <td colspan="9">
-              Oyuncu bulunamadı.
-            </td>
-          </tr>
-        `;
-
-    /* REKORLAR */
-
-    el("statisticsRecords").innerHTML = [
-
-      recordCard(
-        "🎯 EN ÇOK TAM SKOR",
-        rows,
-        "exact"
-      ),
-
-      recordCard(
-        "✅ EN ÇOK DOĞRU TARAF",
-        rows,
-        "outcome"
-      ),
-
-      recordCard(
-        "🔥 EN UZUN SERİ",
-        rows,
-        "bestStreak"
-      ),
-
-      recordCard(
-        "🏆 EN ÇOK PUAN",
-        rows,
-        "points",
-        " puan"
-      )
-
-    ].join("");
-
-    /* GRAFİK VE KARŞILAŞTIRMA */
-
-    renderChart(rows, games);
-
-    renderComparison(rows);
-
+    showSingleMatchRecord(records);
+    showComparison(rows);
   }
 
-  /* ==========================================
-     BUTONLAR VE OLAYLAR
-  ========================================== */
-
-  document.querySelector(
-    '.tab[data-tab="statistics"]'
-  )?.addEventListener(
-    "click",
-    () => loadStatistics()
-  );
-
-  el("refreshStatisticsBtn")
-    ?.addEventListener(
-      "click",
-      () => loadStatistics()
-    );
-
-  el("statisticsWeekSelect")
-    ?.addEventListener(
-      "change",
-      render
-    );
-
-  el("statisticsSortSelect")
-    ?.addEventListener(
-      "change",
-      render
-    );
-
-  el("comparePlayer1")
-    ?.addEventListener(
-      "change",
-      () => {
-
-        if (cache) {
-          renderComparison(
-            calculate().rows
-          );
-        }
-
-      }
-    );
-
-  el("comparePlayer2")
-    ?.addEventListener(
-      "change",
-      () => {
-
-        if (cache) {
-          renderComparison(
-            calculate().rows
-          );
-        }
-
-      }
-    );
-
+  document.querySelector('.tab[data-tab="statistics"]')
+    ?.addEventListener("click", loadStatistics);
+  el("refreshStatisticsBtn")?.addEventListener("click", loadStatistics);
+  for (const id of [
+    "statisticsWeekSelect", "statisticsSortSelect",
+    "comparePlayer1", "comparePlayer2"
+  ]) {
+    el(id)?.addEventListener("change", render);
+  }
 })();
+
