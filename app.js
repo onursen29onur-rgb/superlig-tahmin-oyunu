@@ -5919,12 +5919,8 @@ if (comparisonFitNote) {
   const el = id => document.getElementById(id);
   if (!el("statisticsPanel")) return;
 
-  // SQL dizisindeki sütun sırası. Oyuncu adı değişirse bu eşleştirmeyi güncelle.
-  const archiveColumns = ["CEK", "MS", "OS", "SK", "TBG", "UI"];
-  const initials = value => String(value ?? "")
-    .toLocaleUpperCase("tr-TR").normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim().split(/\s+/).map(word => word[0] || "").join("");
+  // legacy_match_scores.scores dizisindeki sütun sırası.
+  const archivePlayerIds = ["4", "3", "6", "5", "1", "2"];
 
   const fmt = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 2 });
   const pointText = cents => fmt.format(cents / 100);
@@ -5969,21 +5965,16 @@ if (comparisonFitNote) {
     setOptions("comparePlayer2", choices, "");
   }
 
-  function archiveNote() {
-    if (!el("statisticsArchiveNote") && el("statisticsSummary")) {
-      const note = document.createElement("p");
-      note.id = "statisticsArchiveNote";
-      note.className = "feature-note";
-      el("statisticsSummary").after(note);
-    }
-  }
-
   function clearStats(message) {
     html("statisticsBody", `<tr><td colspan="9">${safe(message)}</td></tr>`);
-    for (const id of ["statsPlayerCount", "statsMatchCount",
-      "statsPredictionCount", "statsAverageAccuracy"]) text(id, "—");
-    for (const id of ["statisticsRecords", "statisticsBestMatch",
-      "statisticsShame", "statisticsComparison", "statisticsArchiveNote"]) text(id, "");
+    for (const id of [
+      "statsPlayerCount", "statsMatchCount",
+      "statsPredictionCount", "statsAverageAccuracy"
+    ]) text(id, "—");
+    for (const id of [
+      "statisticsRecords", "statisticsBestMatch",
+      "statisticsShame", "statisticsComparison", "statisticsArchiveNote"
+    ]) text(id, "");
   }
 
   async function readArchive() {
@@ -5991,12 +5982,13 @@ if (comparisonFitNote) {
       .select("week,match_no,scores")
       .order("week", { ascending: true })
       .order("match_no", { ascending: true });
+
     if (error) throw error;
 
     if (!Array.isArray(data) || data.length !== 45 || !data.every((row, i) =>
       Number(row.week) === Math.floor(i / 9) + 1 &&
       Number(row.match_no) === (i % 9) + 1 &&
-      Array.isArray(row.scores) && row.scores.length === 6 &&
+      Array.isArray(row.scores) && row.scores.length === archivePlayerIds.length &&
       row.scores.every(value =>
         (typeof value === "number" ||
           (typeof value === "string" && value.trim() !== "")) &&
@@ -6015,12 +6007,14 @@ if (comparisonFitNote) {
   async function readMatchPoints(ids) {
     const points = [];
     const size = 200;
+
     for (let offset = 0; ; offset += size) {
       const { data, error } = await supabaseClient.from("match_points")
         .select("match_id,player_id,point_type,points")
         .in("match_id", ids)
         .order("match_id").order("player_id").order("point_type")
         .range(offset, offset + size - 1);
+
       if (error) throw error;
       points.push(...(data || []));
       if ((data || []).length < size) return points;
@@ -6033,11 +6027,18 @@ if (comparisonFitNote) {
 
     const viewer = String(currentPlayer);
     const request = ++generation;
-    const stale = () => request !== generation ||
-      token !== sessionToken() || viewer !== String(currentPlayer);
+    const stale = () =>
+      request !== generation || token !== sessionToken() || viewer !== String(currentPlayer);
 
     cache = null;
-    archiveNote();
+
+    if (!el("statisticsArchiveNote") && el("statisticsSummary")) {
+      const note = document.createElement("p");
+      note.id = "statisticsArchiveNote";
+      note.className = "feature-note";
+      el("statisticsSummary").after(note);
+    }
+
     clearStats("İstatistikler yükleniyor…");
     html("medalBody", '<tr><td colspan="6">Madalyalar yükleniyor…</td></tr>');
 
@@ -6045,7 +6046,7 @@ if (comparisonFitNote) {
       await Promise.all([loadPlayers(), loadMatches()]);
       if (stale()) return;
 
-      // Madalyalar mevcut dönem verisinden hesaplanır; arşiv puanları eklenmez.
+      // Madalyalar mevcut dönem verisinden hesaplanır; arşiv ikinci kez eklenmez.
       void loadPeriodLeaderboard().catch(error => {
         if (stale()) return;
         console.error("Madalyalar yüklenemedi:", error);
@@ -6053,18 +6054,17 @@ if (comparisonFitNote) {
       });
 
       const roster = players.map(p => ({ id: String(p.id), name: String(p.name) }));
+      const playersById = new Map(roster.map(player => [player.id, player]));
+      const archivePlayers = archivePlayerIds.map(id => {
+        const player = playersById.get(id);
+        if (!player) throw new Error(`Arşiv oyuncusu bulunamadı: ID ${id}.`);
+        return player;
+      });
+
       const archive = await readArchive();
       if (stale()) return;
 
-      const archivePlayers = archiveColumns.map(code => {
-        const matches = roster.filter(p => initials(p.name) === code);
-        if (matches.length !== 1) {
-          throw new Error(`Arşiv oyuncusu benzersiz eşleşmedi: ${code}.`);
-        }
-        return matches[0];
-      });
-
-      // İlk 5 hafta yalnızca arşivden okunur. Aynı maç ikinci kez sayılmaz.
+      // İlk 5 hafta yalnızca arşivden okunur. Aynı puan ikinci kez sayılmaz.
       const fixtures = [...allMatches];
       const games = fixtures.filter(m =>
         Number(m.week) >= 6 && m.home_team !== "HISTORICAL" &&
@@ -6080,6 +6080,7 @@ if (comparisonFitNote) {
 
       for (const week of [...new Set(games.map(m => Number(m.week)))]) {
         if (stale()) return;
+
         const opening = weekOpeningTime(fixtures.filter(m => Number(m.week) === week));
         if (opening === null || Date.now() < opening) continue;
 
@@ -6092,11 +6093,13 @@ if (comparisonFitNote) {
 
         if (stale()) return;
         if (result.error) throw result.error;
+
         for (const p of result.data || []) {
           if (idSet.has(String(p.match_id)) && validPrediction(p)) {
             predictions.set(key(p.match_id, p.player_id), p);
           }
         }
+
         pointRows.push(...points);
         dataWeeks.add(week);
       }
@@ -6105,6 +6108,7 @@ if (comparisonFitNote) {
         token, viewer, roster, archive, archivePlayers, games,
         predictions, dataWeeks, points: aggregatePoints(pointRows)
       };
+
       fillFilters();
       render();
     } catch (error) {
@@ -6112,8 +6116,7 @@ if (comparisonFitNote) {
       console.error("İstatistik hatası:", error);
       if (handleSessionError(error)) return;
       clearStats(`İstatistikler yüklenemedi: ${error.message || "Bilinmeyen hata"}`);
-      if (!el("medalBody")?.querySelector("tr:nth-child(2)") &&
-          el("medalBody")?.textContent.includes("yükleniyor")) {
+      if (el("medalBody")?.textContent.includes("yükleniyor")) {
         html("medalBody", '<tr><td colspan="6">Madalya verisi bekleniyor.</td></tr>');
       }
     }
@@ -6148,6 +6151,7 @@ if (comparisonFitNote) {
         p.cents += value;
         p.archiveGames++;
         if (value === 0) p.zero++;
+
         const label = m.week === 4 && m.matchNo === 4
           ? " · Amedspor maçı; rakip ve skor arşivde yok" : "";
         addRecord(value, p, `${m.week}. hafta · ${m.matchNo}. maç (arşiv)${label}`);
@@ -6157,10 +6161,12 @@ if (comparisonFitNote) {
     for (const m of games) {
       if (!source.dataWeeks.has(Number(m.week))) continue;
       const h = Number(m.home_score), a = Number(m.away_score);
+
       for (const p of rows) {
         const k = key(m.id, p.id);
         const pred = source.predictions.get(k);
         const value = Math.round(Number(source.points.get(k)?.totalPoints ?? 0) * 100);
+
         p.cents += value;
         addRecord(value, p, `${Number(m.week)}. hafta · ${matchLabel(m)}` +
           (pred ? ` · Tahmin: ${Number(pred.home_prediction)}–${Number(pred.away_prediction)}` : ""));
@@ -6206,6 +6212,7 @@ if (comparisonFitNote) {
     if (!rows.length) return card(title, "<p>Henüz veri yok.</p>", lower);
     const value = (min ? Math.min : Math.max)(...rows.map(measure));
     if (!min && value === 0) return card(title, "<p>Henüz yok.</p>", lower);
+
     return card(title, rows.filter(p => measure(p) === value).map(p =>
       `<p><strong>${safe(p.name)}</strong>${label(p)}</p>`
     ).join(""), lower);
@@ -6216,10 +6223,12 @@ if (comparisonFitNote) {
   function renderComparison(rows) {
     const a = rows.find(p => p.id === el("comparePlayer1")?.value);
     const b = rows.find(p => p.id === el("comparePlayer2")?.value);
+
     if (!a || !b || a.id === b.id) {
       text("statisticsComparison", "Karşılaştırmak için iki farklı oyuncu seç.");
       return;
     }
+
     const fields = [
       ["Tahmin", p => p.predictions + p.archiveGames],
       ["Tam skor", p => detailed(p, p.exact)],
@@ -6230,6 +6239,7 @@ if (comparisonFitNote) {
       ["Sıfır puan alınan maç", p => p.zero],
       ["Puan", p => pointText(p.cents)]
     ];
+
     html("statisticsComparison", `<div style="overflow-x:auto"><table style="width:100%">
       <thead><tr><th>İstatistik</th><th>${safe(a.name)}</th><th>${safe(b.name)}</th></tr></thead>
       <tbody>${fields.map(([label, fn]) =>
@@ -6239,6 +6249,7 @@ if (comparisonFitNote) {
 
   function render() {
     if (!cache || cache.token !== sessionToken() || cache.viewer !== String(currentPlayer)) return;
+
     const filter = el("statisticsWeekSelect")?.value || "all";
     const includes = w => filter === "all" || filter === `w:${w}` || filter === `p:${period(w)}`;
     const selected = calculate(includes, cache);
@@ -6247,7 +6258,8 @@ if (comparisonFitNote) {
 
     const accuracy = p => p.predictions ? p.outcome / p.predictions : -1;
     const sorters = {
-      points: p => p.cents, accuracy,
+      points: p => p.cents,
+      accuracy,
       exact: p => p.predictions ? p.exact : -1,
       outcome: p => p.predictions ? p.outcome : -1,
       streak: p => p.predictions ? p.bestRun : -1
@@ -6259,6 +6271,7 @@ if (comparisonFitNote) {
     const total = rows.reduce((n, p) => n + p.predictions, 0);
     const archived = rows.reduce((n, p) => n + p.archiveGames, 0);
     const hits = rows.reduce((n, p) => n + p.outcome, 0);
+
     text("statsPlayerCount", fmt.format(rows.length));
     text("statsMatchCount", fmt.format(games.length + archive.length));
     text("statsPredictionCount", fmt.format(total + archived));
