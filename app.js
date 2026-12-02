@@ -5771,7 +5771,114 @@ if (comparisonFitNote) {
    Mevcut app.js dosyasının
    EN SONUNA EKLE
 ============================================== */
-(
+;(function setupStatistics() {
+  const el = id => document.getElementById(id);
+  if (!el("statisticsPanel")) return;
+
+  let cache = null;
+  let requestNo = 0;
+
+  const key = (match, player) => `${match}:${player}`;
+  const fmt = n => Number(n).toLocaleString("tr-TR", {
+    maximumFractionDigits: 2
+  });
+  const ratio = (hits, total) => total ? hits / total : 0;
+  const pct = (hits, total) => total ? `%${fmt(100 * hits / total)}` : "—";
+  const side = (home, away) => Math.sign(home - away);
+  const name = p => escapeHTML(String(p.name));
+  const matchLabel = m =>
+    `${escapeHTML(m.home_team)} ${Number(m.home_score)}–${Number(m.away_score)} ${escapeHTML(m.away_team)}`;
+
+  function setText(id, text) {
+    const node = el(id);
+    if (node) node.textContent = text;
+  }
+
+  function setHTML(id, html) {
+    const node = el(id);
+    if (node) node.innerHTML = html;
+  }
+
+  function setOptions(id, options, fallback) {
+    const node = el(id);
+    if (!node) return;
+    const previous = node.value;
+    node.replaceChildren(...options.map(([value, label]) =>
+      new Option(label, value)
+    ));
+    node.value = options.some(([value]) => value === previous)
+      ? previous : fallback;
+  }
+
+  function fillFilters() {
+    const weeks = [...new Set(allMatches.map(m => Number(m.week)))]
+      .filter(w => Number.isInteger(w) && w > 0)
+      .sort((a, b) => a - b);
+    const periods = [...new Set(weeks.map(w => Math.ceil(w / 4)))];
+
+    setOptions("statisticsWeekSelect", [
+      ["all", "Tüm Sezon"],
+      ...periods.map(p => [
+        `p:${p}`, `Dönem ${p} (${periodStart(p)}–${periodEnd(p)}. hafta)`
+      ]),
+      ...weeks.map(w => [`w:${w}`, `${w}. Hafta`])
+    ], "all");
+
+    const choices = [
+      ["", "Oyuncu seç..."],
+      ...players.map(p => [String(p.id), String(p.name)])
+    ];
+    setOptions("comparePlayer1", choices, "");
+    setOptions("comparePlayer2", choices, "");
+  }
+
+  async function readMatchPoints(ids) {
+    const rows = [];
+    for (let offset = 0; ; offset += 200) {
+      const { data, error } = await supabaseClient
+        .from("match_points")
+        .select("match_id,player_id,point_type,points")
+        .in("match_id", ids)
+        .order("match_id")
+        .order("player_id")
+        .order("point_type")
+        .range(offset, offset + 199);
+
+      if (error) throw error;
+      rows.push(...(data || []));
+      if ((data || []).length < 200) return rows;
+    }
+  }
+
+  function clearStats(message) {
+    setHTML("statisticsBody", `<tr><td colspan="9">${escapeHTML(message)}</td></tr>`);
+    for (const id of [
+      "statsPlayerCount", "statsMatchCount",
+      "statsPredictionCount", "statsAverageAccuracy"
+    ]) setText(id, "—");
+    for (const id of [
+      "statisticsRecords", "statisticsBestMatch",
+      "statisticsShame", "statisticsComparison"
+    ]) setText(id, "");
+  }
+
+  async function loadStatistics() {
+    const request = ++requestNo;
+    const token = sessionToken();
+    if (!token || !currentPlayer) return;
+
+    const stale = () =>
+      request !== requestNo || sessionToken() !== token || !currentPlayer;
+
+    cache = null;
+    clearStats("İstatistikler yükleniyor…");
+    setHTML("medalBody", '<tr><td colspan="6">Madalyalar yükleniyor…</td></tr>');
+
+    try {
+      await Promise.all([loadPlayers(), loadMatches()]);
+      if (stale()) return;
+      fillFilters();
+
       // Madalya hesabı eski dönem kurallarını kullanmaya devam eder.
       void loadPeriodLeaderboard().catch(error => {
         if (!stale()) {
