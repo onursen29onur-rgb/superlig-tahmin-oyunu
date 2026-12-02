@@ -1,3 +1,21 @@
+<script>
+  window.addEventListener("error", function (event) {
+    var message;
+
+    if (event.target && event.target.tagName === "SCRIPT") {
+      message = "Dosya yüklenemedi: " + event.target.getAttribute("src");
+    } else if (event.message) {
+      message = event.message + (event.lineno ? " | Satır: " + event.lineno : "");
+    }
+
+    if (!message) return;
+
+    var box = document.getElementById("connectionBadge");
+    if (box) box.textContent = message;
+  }, true);
+</script>
+
+
 <!doctype html>
 <html lang="tr" data-theme="dark">
 
