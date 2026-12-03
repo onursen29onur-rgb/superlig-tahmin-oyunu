@@ -5770,7 +5770,7 @@ if (comparisonFitNote) {
 
    Mevcut app.js dosyasının
    EN SONUNA EKLE
-============================================== 
+============================================== */
 ;(function setupStatistics() {
   const el = id => document.getElementById(id);
   if (!el("statisticsPanel")) return;
