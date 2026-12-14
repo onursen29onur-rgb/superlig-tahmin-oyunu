@@ -1209,3 +1209,40 @@ tbody tr:first-child td.points {
     animation: none !important;
   }
 }
+/* PROFIL FOTOGRAFLARI - BUYUK GORUNUM */
+
+.player-avatar {
+    width: 60px !important;
+    height: 60px !important;
+    min-width: 60px !important;
+    max-width: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    border-radius: 50% !important;
+}
+
+/* KURSU FOTOGRAFLARI */
+
+.pod .player-avatar {
+    width: 115px !important;
+    height: 115px !important;
+    min-width: 115px !important;
+    margin: 10px auto 16px !important;
+}
+
+/* MOBIL */
+
+@media (max-width: 600px) {
+
+    .player-avatar {
+        width: 54px !important;
+        height: 54px !important;
+        min-width: 54px !important;
+    }
+
+    .pod .player-avatar {
+        width: 105px !important;
+        height: 105px !important;
+        min-width: 105px !important;
+    }
+}
