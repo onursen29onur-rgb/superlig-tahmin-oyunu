@@ -1209,89 +1209,51 @@ tbody tr:first-child td.points {
     animation: none !important;
   }
 }
-/* PROFIL FOTOGRAFLARI - BUYUK GORUNUM */
-
 /* =========================================
-   PROFIL FOTOGRAFLARI - BUYUK GORUNUM
+   PROFIL FOTOGRAFLARI - BEYAZ ALAN DUZELTME
 ========================================= */
 
 /* Genel puan tablosu */
 
-#leaderBody .player-avatar,
-#periodBody .player-avatar,
-#archivePeriodBody .player-avatar,
-#medalBody .player-avatar,
-#matchPointsBody .player-avatar,
-#statisticsBody .player-avatar {
-
-  width: 64px !important;
-  height: 64px !important;
-
-  min-width: 64px !important;
-  min-height: 64px !important;
-
-  max-width: none !important;
+.player-avatar {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
 
   object-fit: cover !important;
-  object-position: center !important;
+  object-position: center top !important;
 
-  transform: scale(1.12);
-
-  margin-right: 14px !important;
-
-  border-width: 3px !important;
   border-radius: 50% !important;
+  transform: none !important;
 }
 
 /* Ilk 3 kursusu */
 
-#podium .player-avatar,
-#periodPodium .player-avatar {
-
-  width: 120px !important;
-  height: 120px !important;
-
-  min-width: 120px !important;
-  min-height: 120px !important;
-
-  max-width: none !important;
+.pod .player-avatar {
+  width: 66px !important;
+  height: 66px !important;
+  min-width: 66px !important;
 
   object-fit: cover !important;
-  object-position: center !important;
+  object-position: center top !important;
 
-  transform: scale(1.08);
-
-  margin: 12px auto 20px !important;
-
-  border-width: 4px !important;
-  border-radius: 50% !important;
+  transform: none !important;
+  margin: 7px auto 10px !important;
 }
 
 /* Mobil */
 
 @media (max-width: 600px) {
 
-  #leaderBody .player-avatar,
-  #periodBody .player-avatar,
-  #archivePeriodBody .player-avatar,
-  #medalBody .player-avatar,
-  #matchPointsBody .player-avatar,
-  #statisticsBody .player-avatar {
-
-    width: 58px !important;
-    height: 58px !important;
-
-    min-width: 58px !important;
-    min-height: 58px !important;
+  .player-avatar {
+    width: 28px !important;
+    height: 28px !important;
+    min-width: 28px !important;
   }
 
-  #podium .player-avatar,
-  #periodPodium .player-avatar {
-
-    width: 105px !important;
-    height: 105px !important;
-
-    min-width: 105px !important;
-    min-height: 105px !important;
+  .pod .player-avatar {
+    width: 54px !important;
+    height: 54px !important;
+    min-width: 54px !important;
   }
 }
