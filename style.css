@@ -1210,32 +1210,49 @@ tbody tr:first-child td.points {
   }
 }
 /* =========================================
-   PROFIL FOTOGRAFLARI - BEYAZ ALAN DUZELTME
+   PROFIL FOTOGRAFLARI - KOMPAKT BOYUT
 ========================================= */
 
-/* Genel puan tablosu */
+/* Tum oyuncu fotograflari */
 
-.player-avatar {
-  width: 34px !important;
-  height: 34px !important;
-  min-width: 34px !important;
+.player-avatar,
+#leaderBody .player-avatar,
+#periodBody .player-avatar,
+#archivePeriodBody .player-avatar,
+#medalBody .player-avatar,
+#matchPointsBody .player-avatar,
+#statisticsBody .player-avatar {
+
+  width: 40px !important;
+  height: 40px !important;
+
+  min-width: 40px !important;
+  min-height: 40px !important;
+
+  max-width: 40px !important;
+  max-height: 40px !important;
 
   object-fit: cover !important;
-  object-position: center top !important;
-
   border-radius: 50% !important;
+
   transform: none !important;
+  margin-right: 8px !important;
 }
 
 /* Ilk 3 kursusu */
 
-.pod .player-avatar {
-  width: 66px !important;
-  height: 66px !important;
-  min-width: 66px !important;
+.pod .player-avatar,
+#podium .player-avatar,
+#periodPodium .player-avatar {
 
-  object-fit: cover !important;
-  object-position: center top !important;
+  width: 75px !important;
+  height: 75px !important;
+
+  min-width: 75px !important;
+  min-height: 75px !important;
+
+  max-width: 75px !important;
+  max-height: 75px !important;
 
   transform: none !important;
   margin: 7px auto 10px !important;
@@ -1245,15 +1262,35 @@ tbody tr:first-child td.points {
 
 @media (max-width: 600px) {
 
-  .player-avatar {
-    width: 28px !important;
-    height: 28px !important;
-    min-width: 28px !important;
+  .player-avatar,
+  #leaderBody .player-avatar,
+  #periodBody .player-avatar,
+  #archivePeriodBody .player-avatar,
+  #medalBody .player-avatar,
+  #matchPointsBody .player-avatar,
+  #statisticsBody .player-avatar {
+
+    width: 36px !important;
+    height: 36px !important;
+
+    min-width: 36px !important;
+    min-height: 36px !important;
+
+    max-width: 36px !important;
+    max-height: 36px !important;
   }
 
-  .pod .player-avatar {
-    width: 54px !important;
-    height: 54px !important;
-    min-width: 54px !important;
+  .pod .player-avatar,
+  #podium .player-avatar,
+  #periodPodium .player-avatar {
+
+    width: 70px !important;
+    height: 70px !important;
+
+    min-width: 70px !important;
+    min-height: 70px !important;
+
+    max-width: 70px !important;
+    max-height: 70px !important;
   }
 }
