@@ -6076,3 +6076,366 @@ if (comparisonFitNote) {
     el(id)?.addEventListener("change", render);
   }
 })();
+
+/* =========================================
+   OYUNCU PROFIL FOTOGRAFLARI
+   Supabase verilerini degistirmez.
+========================================= */
+
+(function setupPlayerAvatars() {
+
+  if (window.__playerAvatarsReady) return;
+  window.__playerAvatarsReady = true;
+
+  // Supabase oyuncu ID - fotograf eslestirmesi
+  const avatarById = {
+    "1": "853.jpg", // Tarisk Bugra
+    "2": "868.jpg", // Umut Incirbas
+    "3": "865.jpg", // Kozcan Sahin
+    "4": "862.jpg", // Caner Kola
+    "5": "856.jpg", // SK53
+    "6": "859.jpg"  // Onur Sen
+  };
+
+  const avatarByName = {
+    "umut incirbas": "868.jpg",
+    "caner kola": "862.jpg",
+    "kozcan sahin": "865.jpg",
+    "sk53": "856.jpg",
+    "onur sen": "859.jpg",
+    "tarisk bugra": "853.jpg"
+  };
+
+  function normalizeName(value) {
+    return String(value || "")
+      .toLocaleLowerCase("tr-TR")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ı/g, "i")
+      .replace(/ş/g, "s")
+      .replace(/ğ/g, "g")
+      .replace(/ü/g, "u")
+      .replace(/ö/g, "o")
+      .replace(/ç/g, "c")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  }
+
+  function getAvatarFile(name) {
+    const player = (
+      typeof players !== "undefined" ? players : []
+    ).find(p =>
+      normalizeName(p.name) === normalizeName(name)
+    );
+
+    return (
+      player && avatarById[String(player.id)]
+    ) || avatarByName[normalizeName(name)] || null;
+  }
+
+  /* =========================================
+     PROFIL FOTOGRAFI STIL
+  ========================================= */
+
+  const style = document.createElement("style");
+  style.id = "playerAvatarStyles";
+
+  style.textContent = `
+    .player-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex: none;
+      vertical-align: middle;
+      margin-right: 8px;
+      border: 2px solid rgba(148,163,184,.35);
+      background: #1f2937;
+    }
+
+    .player-avatar.avatar-gold {
+      border-color: #f8c644;
+    }
+
+    .player-avatar.avatar-silver {
+      border-color: #bfc8d4;
+    }
+
+    .player-avatar.avatar-bronze {
+      border-color: #ce9367;
+    }
+
+    .pod .player-avatar {
+      display: block;
+      width: 66px;
+      height: 66px;
+      margin: 7px auto 10px;
+      border-width: 3px;
+    }
+
+    .period-ranking .player-avatar,
+    .simulation-player .player-avatar {
+      width: 32px;
+      height: 32px;
+    }
+
+    .comparison-table th .player-avatar {
+      display: block;
+      width: 28px;
+      height: 28px;
+      margin: 0 auto 5px;
+    }
+
+    .mvp-card .player-avatar {
+      width: 42px;
+      height: 42px;
+    }
+
+    .player-avatar.avatar-missing {
+      display: none;
+    }
+
+    @media (max-width: 600px) {
+      .player-avatar {
+        width: 28px;
+        height: 28px;
+        margin-right: 5px;
+      }
+
+      .pod .player-avatar {
+        width: 54px;
+        height: 54px;
+        margin: 6px auto;
+      }
+
+      #comparisonContent .player-avatar {
+        width: 18px;
+        height: 18px;
+        margin: 0 auto 3px;
+        border-width: 1px;
+      }
+    }
+  `;
+
+  document.head.appendChild(style);
+
+  /* =========================================
+     AVATAR OLUSTUR
+  ========================================= */
+
+  function addAvatar(target, name, rank = -1) {
+    if (!target) return;
+
+    if (
+      target.querySelector(":scope > .player-avatar")
+    ) return;
+
+    const file = getAvatarFile(name);
+    if (!file) return;
+
+    const img = document.createElement("img");
+
+    img.className = "player-avatar";
+
+    if (rank >= 0 && rank < 3) {
+      img.classList.add(
+        ["avatar-gold", "avatar-silver", "avatar-bronze"][rank]
+      );
+    }
+
+    img.src = "avatars/" + file;
+    img.alt = String(name) + " profil fotografi";
+    img.loading = "lazy";
+    img.decoding = "async";
+
+    img.addEventListener("error", () => {
+      img.classList.add("avatar-missing");
+    }, { once: true });
+
+    target.prepend(img);
+  }
+
+  /* =========================================
+     TUM TABLOLARA FOTOGRAF EKLE
+  ========================================= */
+
+  function applyAvatars() {
+
+    // Genel, donem, arsiv, madalya,
+    // mac puanlari ve istatistik tablolari
+
+    const tableIds = [
+      "leaderBody",
+      "periodBody",
+      "archivePeriodBody",
+      "medalBody",
+      "matchPointsBody",
+      "statisticsBody"
+    ];
+
+    tableIds.forEach(id => {
+
+      document.querySelectorAll(
+        "#" + id + " tr"
+      ).forEach((tr, index) => {
+
+        const cell = tr.cells && tr.cells[1];
+
+        if (cell) {
+          addAvatar(
+            cell,
+            cell.textContent.trim(),
+            index
+          );
+        }
+
+      });
+
+    });
+
+    // Genel ve donem kursusu
+
+    ["podium", "periodPodium"].forEach(id => {
+
+      document.querySelectorAll(
+        "#" + id + " .pod"
+      ).forEach((pod, index) => {
+
+        const name = pod.querySelector(".name");
+
+        if (name) {
+          addAvatar(
+            pod,
+            name.textContent.trim(),
+            index
+          );
+        }
+
+      });
+
+    });
+
+    // Donem kursuleri
+
+    document.querySelectorAll(
+      "#periodPodiums .period-ranking p"
+    ).forEach((row, index) => {
+
+      const name = row.querySelector("strong");
+
+      if (name) {
+        addAvatar(
+          name,
+          name.textContent.trim(),
+          index % 3
+        );
+      }
+
+    });
+
+    // Haftalik karsilastirma
+
+    document.querySelectorAll(
+      "#comparisonContent .comparison-table thead th:not(:first-child)"
+    ).forEach(th => {
+
+      addAvatar(
+        th,
+        th.textContent.trim()
+      );
+
+    });
+
+    // Simulasyon
+
+    document.querySelectorAll(
+      ".simulation-player-name"
+    ).forEach(node => {
+
+      const name = [...node.childNodes]
+        .filter(n => n.nodeType === Node.TEXT_NODE)
+        .map(n => n.textContent)
+        .join(" ")
+        .replace(/^[^\p{L}\p{N}]+/u, "")
+        .trim();
+
+      addAvatar(node, name);
+
+    });
+
+    // Istatistik rekorlari ve Yuzkaralari
+
+    document.querySelectorAll(
+      "#statisticsRecords .card p strong, " +
+      "#statisticsShame .card p strong, " +
+      "#statisticsBestMatch .best-match-item strong"
+    ).forEach(node => {
+
+      addAvatar(
+        node.parentElement,
+        node.textContent.trim()
+      );
+
+    });
+
+    // Istatistik oyuncu karsilastirmasi
+
+    document.querySelectorAll(
+      "#statisticsComparison th:not(:first-child)"
+    ).forEach(th => {
+
+      addAvatar(
+        th,
+        th.textContent.trim()
+      );
+
+    });
+
+    // Mac MVP kartlari
+
+    document.querySelectorAll(
+      "#matchMvpCards .mvp-player"
+    ).forEach(node => {
+
+      const name = node.textContent.trim();
+
+      if (!name.includes(",")) {
+        addAvatar(node, name);
+      }
+
+    });
+
+  }
+
+  /* =========================================
+     DINAMIK GUNCELLEME
+     Tablolar yenilenince fotograflar korunur.
+  ========================================= */
+
+  let scheduled = false;
+
+  const observer = new MutationObserver(() => {
+
+    if (scheduled) return;
+
+    scheduled = true;
+
+    requestAnimationFrame(() => {
+      scheduled = false;
+      applyAvatars();
+    });
+
+  });
+
+  const root =
+    document.getElementById("gameArea") ||
+    document.body;
+
+  observer.observe(root, {
+    childList: true,
+    subtree: true
+  });
+
+  applyAvatars();
+
+})();
