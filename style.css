@@ -1211,38 +1211,87 @@ tbody tr:first-child td.points {
 }
 /* PROFIL FOTOGRAFLARI - BUYUK GORUNUM */
 
-.player-avatar {
-    width: 60px !important;
-    height: 60px !important;
-    min-width: 60px !important;
-    max-width: none !important;
-    object-fit: cover !important;
-    object-position: center !important;
-    border-radius: 50% !important;
+/* =========================================
+   PROFIL FOTOGRAFLARI - BUYUK GORUNUM
+========================================= */
+
+/* Genel puan tablosu */
+
+#leaderBody .player-avatar,
+#periodBody .player-avatar,
+#archivePeriodBody .player-avatar,
+#medalBody .player-avatar,
+#matchPointsBody .player-avatar,
+#statisticsBody .player-avatar {
+
+  width: 64px !important;
+  height: 64px !important;
+
+  min-width: 64px !important;
+  min-height: 64px !important;
+
+  max-width: none !important;
+
+  object-fit: cover !important;
+  object-position: center !important;
+
+  transform: scale(1.12);
+
+  margin-right: 14px !important;
+
+  border-width: 3px !important;
+  border-radius: 50% !important;
 }
 
-/* KURSU FOTOGRAFLARI */
+/* Ilk 3 kursusu */
 
-.pod .player-avatar {
-    width: 115px !important;
-    height: 115px !important;
-    min-width: 115px !important;
-    margin: 10px auto 16px !important;
+#podium .player-avatar,
+#periodPodium .player-avatar {
+
+  width: 120px !important;
+  height: 120px !important;
+
+  min-width: 120px !important;
+  min-height: 120px !important;
+
+  max-width: none !important;
+
+  object-fit: cover !important;
+  object-position: center !important;
+
+  transform: scale(1.08);
+
+  margin: 12px auto 20px !important;
+
+  border-width: 4px !important;
+  border-radius: 50% !important;
 }
 
-/* MOBIL */
+/* Mobil */
 
 @media (max-width: 600px) {
 
-    .player-avatar {
-        width: 54px !important;
-        height: 54px !important;
-        min-width: 54px !important;
-    }
+  #leaderBody .player-avatar,
+  #periodBody .player-avatar,
+  #archivePeriodBody .player-avatar,
+  #medalBody .player-avatar,
+  #matchPointsBody .player-avatar,
+  #statisticsBody .player-avatar {
 
-    .pod .player-avatar {
-        width: 105px !important;
-        height: 105px !important;
-        min-width: 105px !important;
-    }
+    width: 58px !important;
+    height: 58px !important;
+
+    min-width: 58px !important;
+    min-height: 58px !important;
+  }
+
+  #podium .player-avatar,
+  #periodPodium .player-avatar {
+
+    width: 105px !important;
+    height: 105px !important;
+
+    min-width: 105px !important;
+    min-height: 105px !important;
+  }
 }
